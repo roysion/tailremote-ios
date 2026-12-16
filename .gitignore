@@ -1,0 +1,29 @@
+# macOS / Xcode
+.DS_Store
+build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.xcresult
+*.xcodeproj/
+*.xcworkspace/
+
+# Build output
+out/
+Payload/
+*.ipa
+*.app.zip
+
+# Local signing material — never commit these
+*.p12
+*.mobileprovision
+*.provisionprofile
+*.cer
+*.pem
+*.key
+cert/
+private/
+
+# Python helper venv for scripts/make_icon.py
+.iconenv/
+__pycache__/
