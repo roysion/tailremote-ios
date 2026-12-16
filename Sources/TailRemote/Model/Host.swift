@@ -47,6 +47,17 @@ struct Host: Identifiable, Codable, Hashable, Sendable {
         return "\(scheme)://\(hostPart):\(port)"
     }
 
+    /// Human-friendly "last used" label for device cards.
+    var lastUsedDescription: String {
+        let interval = max(0, Date().timeIntervalSince(lastUsed))
+        if interval < 60 { return "刚刚用过" }
+        if interval < 3600 { return "\(Int(interval / 60)) 分钟前用过" }
+        if interval < 86_400 { return "\(Int(interval / 3600)) 小时前用过" }
+        let days = Int(interval / 86_400)
+        if days == 1 { return "昨天用过" }
+        return "\(days) 天前用过"
+    }
+
     /// Parse a TailRemote share link, e.g.
     /// `http://192.168.1.20:7444/?token=0123456789abcdef0123456789abcdef`.
     /// Tailscale links (`https://machine.tailnet.ts.net:7443/`) have no token.

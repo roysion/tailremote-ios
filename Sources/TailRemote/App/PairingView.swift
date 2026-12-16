@@ -1,11 +1,42 @@
 import SwiftUI
 import UIKit
 
+enum PairingMode: String, CaseIterable, Identifiable {
+    case scan
+    case code
+    case manual
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .scan:
+            return "扫码"
+        case .code:
+            return "设备码"
+        case .manual:
+            return "手动"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .scan:
+            return "qrcode.viewfinder"
+        case .code:
+            return "key.fill"
+        case .manual:
+            return "square.and.pencil"
+        }
+    }
+}
+
 struct PairingView: View {
     let onPaired: (Host) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
+    @State private var mode: PairingMode
     @State private var code = ""
     @State private var codePort = "7444"
     @State private var linkText = ""
@@ -21,21 +52,47 @@ struct PairingView: View {
     @State private var errorText: String?
     @State private var showScanner = false
 
+    init(initialMode: PairingMode = .code, onPaired: @escaping (Host) -> Void) {
+        self.onPaired = onPaired
+        _mode = State(initialValue: initialMode)
+    }
+
     var body: some View {
         NavigationStack {
-            Form {
-                codeSection
-                linkSection
-                manualSection
-                if let errorText {
-                    errorSection(errorText)
+            ZStack {
+                AuroraBackground()
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 16) {
+                        modePicker
+
+                        switch mode {
+                        case .scan:
+                            scanCard
+                        case .code:
+                            codeCard
+                        case .manual:
+                            manualCard
+                        }
+
+                        if let errorText {
+                            NoticeBanner(
+                                icon: "exclamationmark.triangle.fill",
+                                message: errorText
+                            )
+                        }
+
+                        helpCard
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 40)
                 }
-                helpSection
+                .scrollDismissesKeyboard(.interactively)
             }
-            .navigationTitle("配对主机")
+            .navigationTitle("添加主机")
             .navigationBarTitleDisplayMode(.inline)
-            .scrollDismissesKeyboard(.interactively)
-            .interactiveDismissDisabled(isPairing)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {
@@ -51,20 +108,16 @@ struct PairingView: View {
             }
             .overlay {
                 if isPairing {
-                    ZStack {
-                        Color.black.opacity(0.45).ignoresSafeArea()
-                        VStack(spacing: 12) {
-                            ProgressView()
-                            Text("正在配对…")
-                                .font(.callout)
-                                .foregroundStyle(.white)
-                        }
-                        .padding(22)
-                        .background(
-                            Color(red: 0.1, green: 0.1, blue: 0.12),
-                            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        )
-                    }
+                    BlockingLoadingOverlay(title: "正在配对…")
+                }
+            }
+            .interactiveDismissDisabled(isPairing)
+            .onChange(of: mode) { newMode in
+                errorText = nil
+                if newMode != .code {
+                    searchTask?.cancel()
+                    searchTask = nil
+                    isSearching = false
                 }
             }
             .onDisappear {
@@ -73,25 +126,145 @@ struct PairingView: View {
         }
     }
 
-    // MARK: - Sections
+    // MARK: - Mode picker
 
-    private var codeSection: some View {
-        Section {
-            TextField("访问令牌（设备码）", text: $code)
-                .font(.system(.body, design: .monospaced))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .keyboardType(.asciiCapable)
-                .privacySensitive()
-
-            HStack {
-                Text("端口")
-                Spacer()
-                TextField("7444", text: $codePort)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 90)
+    private var modePicker: some View {
+        HStack(spacing: 4) {
+            ForEach(PairingMode.allCases) { item in
+                Button {
+                    Haptics.impact()
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        mode = item
+                    }
+                } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: item.icon)
+                            .font(.system(size: 15, weight: .semibold))
+                        Text(item.title)
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(mode == item ? Color.black : Color.white.opacity(0.65))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(
+                        mode == item ? AppTheme.accent : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+                }
+                .buttonStyle(.plain)
             }
+        }
+        .padding(4)
+        .background(
+            Color.white.opacity(0.05),
+            in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AppTheme.hairline, lineWidth: 1)
+        )
+    }
+
+    // MARK: - Scan
+
+    private var scanCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 14) {
+                IconTile(systemName: "qrcode.viewfinder", tint: AppTheme.accent, size: 56)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("扫描主机二维码")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("主机面板上的二维码已包含 IP、端口和访问令牌。")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+
+            Button {
+                Haptics.impact()
+                showScanner = true
+            } label: {
+                Label("打开相机", systemImage: "camera.viewfinder")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .disabled(isPairing || isSearching)
+
+            Divider().overlay(AppTheme.hairline)
+
+            LabeledField(
+                title: "或粘贴分享链接",
+                icon: "link",
+                placeholder: "http://192.168.1.20:7444/?token=...",
+                text: $linkText,
+                keyboardType: .URL
+            )
+
+            HStack(spacing: 10) {
+                Button {
+                    if let string = UIPasteboard.general.string {
+                        linkText = string
+                        Haptics.impact()
+                    }
+                } label: {
+                    Label("粘贴", systemImage: "doc.on.clipboard")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(SecondaryButtonStyle())
+
+                Button {
+                    pairFromLink()
+                } label: {
+                    Label("解析并配对", systemImage: "link")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(
+                    linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                        isPairing ||
+                        isSearching
+                )
+            }
+        }
+        .padding(18)
+        .glassCard()
+    }
+
+    // MARK: - Device code
+
+    private var codeCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 14) {
+                IconTile(systemName: "key.fill", tint: AppTheme.accentBlue, size: 56)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("用设备码查找主机")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("输入访问令牌后扫描当前 Wi-Fi 的 /24 网段，自动找到接受该令牌的主机。")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+
+            LabeledField(
+                title: "设备码 / 访问令牌",
+                icon: "number",
+                placeholder: "32 位访问令牌",
+                text: $code,
+                keyboardType: .asciiCapable
+            )
+            LabeledField(
+                title: "Direct 端口",
+                icon: "network",
+                placeholder: "7444",
+                text: $codePort,
+                keyboardType: .numberPad
+            )
 
             Button {
                 startCodeSearch()
@@ -100,7 +273,9 @@ struct PairingView: View {
                     Image(systemName: "dot.radiowaves.left.and.right")
                     Text(isSearching ? "正在查找局域网主机…" : "在局域网查找并配对")
                 }
+                .frame(maxWidth: .infinity)
             }
+            .buttonStyle(PrimaryButtonStyle())
             .disabled(isSearching || isPairing)
 
             if isSearching {
@@ -110,15 +285,17 @@ struct PairingView: View {
                             value: Double(scannedCount),
                             total: Double(max(candidateCount, 1))
                         )
+                        .tint(AppTheme.accent)
                         Text("已扫描 \(scannedCount) / \(candidateCount) 个地址")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.textSecondary)
                     } else {
                         HStack(spacing: 8) {
                             ProgressView()
+                                .tint(.white)
                             Text("正在获取本机局域网地址…")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(AppTheme.textSecondary)
                         }
                     }
 
@@ -128,125 +305,108 @@ struct PairingView: View {
                         isSearching = false
                     }
                     .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.accent)
                 }
+                .padding(14)
+                .background(
+                    Color.black.opacity(0.18),
+                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
             }
-        } header: {
-            Text("设备码配对")
-        } footer: {
-            Text("在电脑端 TailRemote 中开启“局域网 / Direct”模式，复制它显示的访问令牌（分享链接里 token= 后面那段）。输入后会扫描当前 Wi-Fi 的 /24 网段，自动找到接受这个设备码的主机。")
         }
+        .padding(18)
+        .glassCard()
     }
 
-    private var linkSection: some View {
-        Section {
-            Button {
-                showScanner = true
-            } label: {
-                Label("扫描主机二维码", systemImage: "qrcode.viewfinder")
-            }
-            .disabled(isPairing || isSearching)
+    // MARK: - Manual
 
-            HStack(spacing: 8) {
-                TextField("粘贴主机分享链接", text: $linkText)
-                    .font(.system(.footnote, design: .monospaced))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled(true)
-                    .keyboardType(.URL)
-                    .privacySensitive()
-
-                Button("粘贴") {
-                    if let string = UIPasteboard.general.string {
-                        linkText = string
-                    }
+    private var manualCard: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 14) {
+                IconTile(
+                    systemName: "square.and.pencil",
+                    tint: AppTheme.accentPurple,
+                    size: 56
+                )
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("手动填写")
+                        .font(.system(size: 17, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text("已知主机 IP 或自定义端口时使用。")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.textSecondary)
                 }
-                .font(.footnote.weight(.semibold))
-                .buttonStyle(.bordered)
+                Spacer(minLength: 0)
             }
 
-            Button("解析链接并配对") {
-                pairFromLink()
-            }
-            .disabled(
-                linkText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                    isPairing ||
-                    isSearching
+            LabeledField(
+                title: "主机 IP 或域名",
+                icon: "network",
+                placeholder: "192.168.1.20",
+                text: $manualAddress,
+                keyboardType: .numbersAndPunctuation
             )
-        } header: {
-            Text("扫码 / 分享链接")
-        } footer: {
-            Text("主机界面会显示二维码和分享链接，里面包含 IP、端口和访问令牌。Tailscale 的 https 链接也可以直接粘贴。")
-        }
-    }
+            LabeledField(
+                title: "端口",
+                icon: "number",
+                placeholder: "7444",
+                text: $manualPort,
+                keyboardType: .numberPad
+            )
+            LabeledField(
+                title: "访问令牌（可选）",
+                icon: "key.fill",
+                placeholder: "Direct 模式必填",
+                text: $manualToken,
+                isSecure: true
+            )
 
-    private var manualSection: some View {
-        Section {
-            TextField("主机局域网 IP（例如 192.168.1.20）", text: $manualAddress)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .keyboardType(.numbersAndPunctuation)
-
-            HStack {
-                Text("端口")
-                Spacer()
-                TextField("7444", text: $manualPort)
-                    .keyboardType(.numberPad)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 90)
-            }
-
-            SecureField("访问令牌（Direct 模式必填）", text: $manualToken)
-                .font(.system(.body, design: .monospaced))
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled(true)
-                .privacySensitive()
-
-            Button("保存并连接") {
+            Button {
                 pairManually()
+            } label: {
+                Label("保存并连接", systemImage: "checkmark.circle.fill")
+                    .frame(maxWidth: .infinity)
             }
+            .buttonStyle(PrimaryButtonStyle())
             .disabled(
                 manualAddress.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
                     isPairing ||
                     isSearching
             )
-        } header: {
-            Text("手动填写")
-        } footer: {
-            Text("已知主机 IP 时使用。若填写完整的 http(s) 链接会自动按链接解析；Tailscale HTTPS 主机请用上方的“分享链接”。")
         }
+        .padding(18)
+        .glassCard()
     }
 
-    private func errorSection(_ message: String) -> some View {
-        Section {
-            Label {
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-                    .fixedSize(horizontal: false, vertical: true)
-            } icon: {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.red)
+    // MARK: - Help
+
+    private var helpCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 8) {
+                Image(systemName: "info.circle.fill")
+                    .foregroundStyle(AppTheme.accent)
+                Text("配对说明")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.white)
             }
-        }
-    }
-
-    private var helpSection: some View {
-        Section("说明") {
-            PairingInfoRow(
+            TipRow(
                 icon: "key.fill",
                 title: "设备码是什么",
-                detail: "TailRemote 官方主机没有独立的硬件序列号配对；这里的“硬件码 / 设备码”是主机在 Direct 局域网模式生成的访问令牌。"
+                detail: "TailRemote 官方主机没有硬件序列号配对；这里的“硬件码 / 设备码”是主机在 Direct 模式生成的访问令牌。"
             )
-            PairingInfoRow(
+            TipRow(
                 icon: "wifi",
-                title: "必须同一局域网",
-                detail: "主机和 iPhone 需要连接同一个 Wi-Fi 或局域网。首次访问局域网会请求“本地网络”权限。"
+                title: "同一局域网",
+                detail: "主机和 iPhone 需要连接同一个 Wi-Fi；首次访问会请求“本地网络”权限。"
             )
-            PairingInfoRow(
+            TipRow(
                 icon: "lock.fill",
                 title: "凭据只存本机",
-                detail: "访问令牌保存在本机钥匙串；连接时主机还会写入 HttpOnly Cookie 供查看器使用，不会上传到第三方服务器。"
+                detail: "访问令牌保存在钥匙串；连接时由主机写入 HttpOnly Cookie，不上传第三方服务器。"
             )
         }
+        .padding(18)
+        .glassCard()
     }
 
     // MARK: - Pairing actions
@@ -255,11 +415,13 @@ struct PairingView: View {
         let token = code.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else {
             errorText = "请输入主机访问令牌（设备码）。"
+            Haptics.warning()
             return
         }
         guard let port = Int(codePort.trimmingCharacters(in: .whitespaces)),
               (1...65535).contains(port) else {
             errorText = "端口无效，应为 1–65535。"
+            Haptics.warning()
             return
         }
 
@@ -295,8 +457,10 @@ struct PairingView: View {
                     createdAt: now,
                     lastUsed: now
                 )
+                Haptics.success()
                 onPaired(host)
             } else {
+                Haptics.warning()
                 errorText = "没有在局域网找到接受该设备码的主机。请确认主机已开启“局域网 / Direct”模式、手机和主机在同一个 Wi-Fi、系统已允许本应用访问本地网络、访问令牌没有更换，以及端口 \(port) 可达。也可以改用扫码，或手动填写主机 IP。"
             }
         }
@@ -306,6 +470,7 @@ struct PairingView: View {
         let raw = linkText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let host = Host.parseShareURL(raw) else {
             errorText = "无法解析这个链接。请粘贴 TailRemote 主机显示的 http(s) 分享链接。"
+            Haptics.warning()
             return
         }
         errorText = nil
@@ -316,12 +481,14 @@ struct PairingView: View {
         let rawAddress = manualAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !rawAddress.isEmpty else {
             errorText = "请输入主机 IP 或链接。"
+            Haptics.warning()
             return
         }
 
         if rawAddress.contains("://") {
             guard let host = Host.parseShareURL(rawAddress) else {
                 errorText = "无法解析这个地址。"
+                Haptics.warning()
                 return
             }
             errorText = nil
@@ -333,6 +500,7 @@ struct PairingView: View {
         guard let port = Int(manualPort.trimmingCharacters(in: .whitespaces)),
               (1...65535).contains(port) else {
             errorText = "端口无效，应为 1–65535。"
+            Haptics.warning()
             return
         }
 
@@ -369,6 +537,7 @@ struct PairingView: View {
         }
 
         errorText = "无法识别这个二维码。请扫描 TailRemote 主机显示的分享二维码。"
+        Haptics.warning()
     }
 
     private func pair(_ host: Host) {
@@ -392,31 +561,7 @@ struct PairingView: View {
            !rawName.isEmpty {
             host.name = rawName
         }
+        Haptics.success()
         onPaired(host)
-    }
-}
-
-private struct PairingInfoRow: View {
-    let icon: String
-    let title: String
-    let detail: String
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 22)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.subheadline.weight(.semibold))
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 2)
     }
 }

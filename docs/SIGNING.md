@@ -46,6 +46,22 @@ open TailRemoteIOS.xcodeproj
 
 在 Xcode 的 `TailRemote` Target → Signing & Capabilities 里选择 Team，Bundle Identifier 改成自己的唯一 ID，连接 iPhone 运行。此方式构建的是已签名 App，无需 IPA 重签。
 
+## 应用内更新（v1.1.0+）
+
+App 可以在设置或首页浮窗里检查 GitHub Releases 的新版本：
+
+1. 点“立即更新”后，IPA 下载到 App 沙盒缓存并做 SHA-256 校验。
+2. 下载完成后自动打开系统分享菜单。
+3. 选择你已安装的签名 App（AltStore / ESign / Scarlet 等）完成签名安装；如果列表里没有签名 App，先选“存储到文件”，再到签名 App 里导入该 IPA。
+4. 更新后 Bundle ID / 签名 Team 不变时，Keychain 里的已配对主机通常会保留。
+
+注意：
+
+- iOS 不允许 App 自己安装 IPA，所以“自动”只到系统分享菜单为止，最后一步签名安装由签名 App 完成。
+- 应用内更新下载的仍是**未签名** IPA；没有可用证书时，更新后需要重新签一次。
+- 免费 Apple ID 的 7 天有效期不会因为 App 内更新而改变，仍需续签。
+- 更新检查需要 App 在前台，且依赖 GitHub API 可达。
+
 ## 安装后的权限
 
 | 权限 | 触发时机 | 拒绝后的影响 |
