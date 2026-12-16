@@ -156,7 +156,7 @@ accessible: afterFirstUnlockThisDeviceOnly
 
 ## 7. CI 构建
 
-`.github/workflows/build.yml` 在 `macos-15` 上：
+`.github/workflows/build.yml` 在 `macos-14` 上：
 
 1. `brew install xcodegen`。
 2. `xcodegen generate`（工程文件不入库）。
