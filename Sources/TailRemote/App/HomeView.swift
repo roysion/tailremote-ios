@@ -15,6 +15,7 @@ struct HomeView: View {
     @State private var renameText = ""
     @State private var tokenTarget: Host?
     @State private var tokenText = ""
+    @State private var isUpdatingToken = false
 
     var body: some View {
         ZStack {
@@ -48,6 +49,11 @@ struct HomeView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 10)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .overlay {
+            if isUpdatingToken {
+                BlockingLoadingOverlay(title: "正在更新设备码…")
             }
         }
         .animation(
@@ -97,9 +103,13 @@ struct HomeView: View {
                 if let target = tokenTarget {
                     let trimmed = tokenText.trimmingCharacters(in: .whitespacesAndNewlines)
                     if !trimmed.isEmpty {
-                        store.updateToken(target, token: trimmed)
-                        WebCookieStore.clearAll()
-                        Task { await store.refreshStatuses() }
+                        isUpdatingToken = true
+                        Task { @MainActor in
+                            await WebCookieStore.clearCookies(for: target)
+                            store.updateToken(target, token: trimmed)
+                            isUpdatingToken = false
+                            await store.refreshStatuses()
+                        }
                     }
                 }
                 tokenTarget = nil
@@ -468,10 +478,12 @@ private struct HostCard: View {
                 } label: {
                     Label("重命名", systemImage: "pencil")
                 }
-                Button {
-                    onUpdateToken()
-                } label: {
-                    Label("更新设备码", systemImage: "key.fill")
+                if !host.token.isEmpty {
+                    Button {
+                        onUpdateToken()
+                    } label: {
+                        Label("更新设备码", systemImage: "key.fill")
+                    }
                 }
                 Button {
                     onCopyAddress()

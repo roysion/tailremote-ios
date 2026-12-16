@@ -120,7 +120,7 @@ idle → checking → upToDate
 实现细节：
 
 1. **浮窗**：`UpdateFloatingCard` 由 `HomeView` 底部叠加层展示；设置页也有相同的更新卡片。
-2. **下载**：`FileDownloader` 用 `URLSession.shared.bytes(for:)` 流式写入 `Caches/Updates/TailRemote-<tag>.ipa`，每 64 KB 上报一次进度；支持取消，失败自动清理临时文件。
+2. **下载**：`FileDownloader` 用 `URLSession.shared.bytes(for:)` 流式写入 `Caches/Updates/<Release 资产名>`（当前为 `TailRemote-unsigned.ipa`），每 64 KB 上报一次进度；支持取消，失败自动清理临时文件。
 3. **校验**：按 IPA 资产名匹配同名 `.sha256` / `.sha256sum` 文件，下载后取第一个 64 位十六进制 token，用 CryptoKit `SHA256` 计算本地文件哈希；缺少校验文件、解析失败或不一致都会失败并清理文件。
 4. **系统分享**：`SystemShare` 找到当前最上层 `UIViewController`，用 `UIActivityViewController` 分享 IPA，iPad 会设置 popover 锚点。用户选择签名 App（AltStore / ESign / Scarlet 等）或“存储到文件”。
 5. **无法直接安装**：iOS 沙盒不允许 App 静默安装未签名 IPA，签名和安装由用户选择的签名 App 完成。
@@ -162,7 +162,7 @@ accessible: afterFirstUnlockThisDeviceOnly
 2. `xcodegen generate`（工程文件不入库）。
 3. `xcodebuild -sdk iphoneos CODE_SIGNING_ALLOWED=NO ...` 编译 `TailRemote.app`。
 4. 把 `Payload/TailRemote.app` 压成 `TailRemote-unsigned.ipa`，生成 SHA-256。
-5. 上传 Artifact；tag / 手动 `release_tag` 时用 `gh release create` 发布；发布前校验 tag 必须等于 `v<MARKETING_VERSION>`，且拒绝覆盖已有 Release。
+5. 上传 Artifact；tag / 手动 `release_tag` 时先校验 tag 必须等于 `v<MARKETING_VERSION>`，拒绝覆盖已有 Release；然后创建 **draft Release**、上传并核对 `.ipa` + `.sha256` 两个资产，全部成功后才把 draft 发布为 latest；失败时自动清理 draft 与 tag。
 
 公开仓库的 GitHub 托管 macOS runner 免费；不需要任何 Apple 证书即可出构建产物。用户侧负责签名。
 

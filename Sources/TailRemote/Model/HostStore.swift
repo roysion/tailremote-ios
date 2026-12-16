@@ -17,6 +17,7 @@ final class HostStore: ObservableObject {
     private let keychain = KeychainStore(service: "com.roysion.tailremote", account: "hosts.v1")
     private var lastStatusRefresh: Date?
     private var isRefreshingStatuses = false
+    private var needsStatusRefresh = false
 
     init() {
         reload()
@@ -95,9 +96,18 @@ final class HostStore: ObservableObject {
     /// badge. Uses the same `/api/device` contract as pairing so macOS,
     /// Windows, and Linux hosts all work.
     func refreshStatuses() async {
-        guard !isRefreshingStatuses else { return }
+        if isRefreshingStatuses {
+            needsStatusRefresh = true
+            return
+        }
         isRefreshingStatuses = true
-        defer { isRefreshingStatuses = false }
+        defer {
+            isRefreshingStatuses = false
+            if needsStatusRefresh {
+                needsStatusRefresh = false
+                Task { await self.refreshStatuses() }
+            }
+        }
 
         let snapshot = hosts
         guard !snapshot.isEmpty else {

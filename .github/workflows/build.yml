@@ -107,8 +107,31 @@ jobs:
             echo "Release ${TAG} already exists; releases are immutable. Bump MARKETING_VERSION and use a new tag." >&2
             exit 1
           fi
-          gh release create "$TAG" TailRemote-unsigned.ipa TailRemote-unsigned.ipa.sha256 \
+
+          RELEASE_CREATED=0
+          cleanup_release() {
+            if [[ "${RELEASE_CREATED}" == "1" ]]; then
+              echo "Publishing failed; removing draft release ${TAG}." >&2
+              gh release delete "${TAG}" --yes --cleanup-tag >/dev/null 2>&1 || true
+            fi
+          }
+          trap cleanup_release ERR
+
+          # Publish as a draft first, verify both assets, then make it public.
+          gh release create "$TAG" \
+            --draft \
             --title "TailRemote iOS ${TAG}" \
             --notes-file docs/RELEASE_NOTES.md \
-            --target "${GITHUB_SHA}" \
-            --latest
+            --target "${GITHUB_SHA}"
+          RELEASE_CREATED=1
+
+          gh release upload "$TAG" TailRemote-unsigned.ipa TailRemote-unsigned.ipa.sha256 --clobber
+
+          ASSETS=$(gh release view "$TAG" --json assets --jq '.assets[].name')
+          if ! grep -qx 'TailRemote-unsigned.ipa' <<< "${ASSETS}" || ! grep -qx 'TailRemote-unsigned.ipa.sha256' <<< "${ASSETS}"; then
+            echo "Release assets missing after upload." >&2
+            false
+          fi
+
+          gh release edit "$TAG" --draft=false --latest
+          RELEASE_CREATED=0
