@@ -4,11 +4,13 @@ import SwiftUI
 @MainActor
 struct TailRemoteApp: App {
     @StateObject private var store = HostStore()
+    @StateObject private var updates = UpdateManager()
 
     var body: some Scene {
         WindowGroup {
-            HostListView()
+            HomeView()
                 .environmentObject(store)
+                .environmentObject(updates)
                 .preferredColorScheme(.dark)
         }
     }

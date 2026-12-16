@@ -5,10 +5,12 @@ import UIKit
 struct QRScannerSheet: View {
     @Environment(\.dismiss) private var dismiss
     let onCode: (String) -> Void
+    @State private var scanLineDown = false
 
     var body: some View {
         ZStack {
             QRScannerView { value in
+                Haptics.success()
                 dismiss()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
                     onCode(value)
@@ -18,40 +20,90 @@ struct QRScannerSheet: View {
 
             VStack(spacing: 18) {
                 Spacer()
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .stroke(Color.white.opacity(0.85), lineWidth: 2)
-                    .frame(width: 260, height: 260)
-                Text("将主机上的二维码放入框内")
-                    .font(.callout.weight(.medium))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Color.black.opacity(0.55), in: Capsule())
+
+                ZStack {
+                    Image(systemName: "viewfinder")
+                        .font(.system(size: 250, weight: .ultraLight))
+                        .foregroundStyle(Color.white.opacity(0.9))
+
+                    Rectangle()
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.clear, AppTheme.accent, Color.clear],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: 210, height: 2)
+                        .shadow(color: AppTheme.accent, radius: 6)
+                        .offset(y: scanLineDown ? 104 : -104)
+                }
+                .frame(width: 270, height: 270)
+
                 Spacer()
+
+                VStack(spacing: 8) {
+                    Text("将二维码放入框内")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("二维码内容通常是 http://主机IP:7444/?token=...")
+                        .font(.caption2)
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(
+                    .ultraThinMaterial,
+                    in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 1)
+                )
+                .padding(.bottom, 26)
             }
             .allowsHitTesting(false)
 
             VStack {
                 HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("扫描主机二维码")
+                            .font(.system(size: 18, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white)
+                        Text("对准主机面板上的分享二维码")
+                            .font(.caption)
+                            .foregroundStyle(Color.white.opacity(0.7))
+                    }
+
                     Spacer()
+
                     Button {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.headline)
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(Color.black.opacity(0.55), in: Circle())
+                            .frame(width: 38, height: 38)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.12), lineWidth: 1))
                     }
+                    .buttonStyle(.plain)
                     .accessibilityLabel("关闭")
-                    .padding(.trailing, 18)
-                    .padding(.top, 12)
                 }
+                .padding(.horizontal, 20)
+                .padding(.top, 10)
+
                 Spacer()
             }
         }
         .background(Color.black.ignoresSafeArea())
         .preferredColorScheme(.dark)
+        .onAppear {
+            withAnimation(.easeInOut(duration: 1.6).repeatForever(autoreverses: true)) {
+                scanLineDown.toggle()
+            }
+        }
     }
 }
 

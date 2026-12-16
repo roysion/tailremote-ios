@@ -1,15 +1,19 @@
-## TailRemote iOS
+## TailRemote iOS v1.1.0
 
 未签名的 iOS IPA。请使用你自己的 Apple ID 或证书签名后安装（Sideloadly、AltStore、zsign 等）。
 
-### 功能
+### 本次更新
 
-- 扫描 TailRemote 主机显示的分享二维码完成配对
-- 粘贴分享链接，或手动填写 IP、端口、访问令牌
-- 输入设备码（主机访问令牌）后，自动扫描当前 Wi-Fi 的 /24 网段找到主机（同时兼容 macOS/Windows 的 `tr_direct` 与 Omarchy/Linux 的 `tr_auth` Cookie）
-- 支持直接粘贴 Tailscale HTTPS 分享链接（`https://<machine>.ts.net:7443/`）
-- 多主机保存到钥匙串，支持重命名、删除
-- 使用主机自带的 Web 查看器（WebRTC 点对点直连），支持触控、键盘与音频
+- **原生 SwiftUI 界面全面重做**：深色极光背景、玻璃卡片、品牌启动页；首页、配对、设置、查看器统一设计语言
+- **应用内检查更新**：启动后自动检查 GitHub Releases，发现新版本时弹出浮窗，展示版本号与更新日志
+- **浮窗下载 IPA**：下载进度、取消、重试；下载完成后用 SHA-256 校验文件
+- **自动系统分享**：校验通过后自动弹出系统分享菜单，选择签名 App（AltStore / ESign / Scarlet 等）或存储到文件即可安装
+- **设置页**：手动检查更新、自动检查开关、系统权限入口、使用说明 / 签名指南 / 上游项目链接
+- **设备在线状态**：首页自动探测每台主机的在线状态，支持手动刷新与下拉刷新
+- **设备管理升级**：重命名、更新设备码、复制地址、删除
+- **更安全的钥匙串写入**：先就地更新，失败不会丢失已有主机记录
+- **配对体验升级**：扫码 / 设备码 / 手动三种模式分栏引导，设备码自动发现兼容 macOS、Windows、Linux
+- **启动页与品牌资产**：透明矢量 BrandMark 与深色 LaunchBackground
 
 ### 安装
 
@@ -22,6 +26,7 @@
 - 主机需开启 TailRemote 的“局域网 / Direct”模式。
 - iPhone / iPad 与主机需连接同一个 Wi-Fi。
 - 主机默认 Direct 端口为 `7444`，自定义端口请在配对界面填写。
+- Tailscale 模式请粘贴 `https://<machine>.ts.net:7443/` 分享链接。
 
 ### 校验
 
